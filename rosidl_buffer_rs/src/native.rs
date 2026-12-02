@@ -42,7 +42,7 @@ mod tests {
                 .cast_const(),
             pointer.cast()
         );
-        assert_eq!(buffer.backend_name().unwrap(), "cpu");
+        assert_eq!(buffer.backend_type().unwrap(), "cpu");
         let clone = buffer.try_clone().unwrap();
         drop(buffer);
         assert_eq!(clone.to_vec().unwrap(), [1, 2, 3]);

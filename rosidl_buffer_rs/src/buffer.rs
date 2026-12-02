@@ -20,7 +20,7 @@ pub use rosidl_runtime_rs::BufferError;
 ///
 /// let data = Buffer::from(vec![1u8, 2, 3]);
 /// assert_eq!(data.as_slice(), Some(&[1, 2, 3][..]));
-/// assert_eq!(data.backend_name().unwrap(), "cpu");
+/// assert_eq!(data.backend_type().unwrap(), "cpu");
 /// ```
 #[derive(Clone, Default, PartialEq)]
 pub struct Buffer<T: PrimitiveSequenceAlloc> {
@@ -53,15 +53,15 @@ impl<T: PrimitiveSequenceAlloc> Buffer<T> {
         self.sequence.try_to_vec()
     }
     /// Returns the storage backend, such as `cpu` or `cuda`.
-    pub fn backend_name(&self) -> Result<std::string::String, BufferError> {
+    pub fn backend_type(&self) -> Result<std::string::String, BufferError> {
         let Some(pointer) = self.sequence.opaque_ptr() else {
             return Ok("cpu".into());
         };
         // SAFETY: the sequence retains this native buffer for the call.
         let buffer = unsafe { &*pointer.cast::<crate::native::CxxBuffer>() };
         let mut code = 0;
-        crate::native::ffi::backend_name(buffer, &mut code).map_err(|_| BufferError::Native {
-            operation: "backend_name",
+        crate::native::ffi::backend_type(buffer, &mut code).map_err(|_| BufferError::Native {
+            operation: "backend_type",
             code,
         })
     }
@@ -113,7 +113,7 @@ impl<T: PrimitiveSequenceAlloc> fmt::Debug for Buffer<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Buffer")
             .field("len", &self.len())
-            .field("backend", &self.backend_name())
+            .field("backend", &self.backend_type())
             .finish()
     }
 }
@@ -272,7 +272,7 @@ mod tests {
     #[test]
     fn cpu_buffer_transfers_ownership_and_preserves_values() {
         let mut buffer = Buffer::from(vec![2u32, 4, 6]);
-        assert_eq!(buffer.backend_name().unwrap(), "cpu");
+        assert_eq!(buffer.backend_type().unwrap(), "cpu");
         buffer.as_mut_slice().unwrap()[1] = 9;
         assert_eq!(buffer.to_vec().unwrap(), vec![2, 9, 6]);
         let pointer = buffer.as_slice().unwrap().as_ptr();

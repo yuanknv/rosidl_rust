@@ -3,8 +3,8 @@
 
 //! Backend-neutral buffers for Rust ROS messages.
 //!
-//! [`Buffer`] owns CPU or native backend storage. Borrow CPU sequence storage
-//! with [`Buffer::as_slice`], or copy contents to the host with [`Buffer::to_vec`].
+//! `Buffer` owns CPU or native backend storage. Borrow CPU sequence storage
+//! with `Buffer::as_slice`, or copy contents to the host with `Buffer::to_vec`.
 //! Native backends retain allocation ownership through CXX; device-specific
 //! access is provided by packages such as `cuda_buffer_rs`.
 //!
