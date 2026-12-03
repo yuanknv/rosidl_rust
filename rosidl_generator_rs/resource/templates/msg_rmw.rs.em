@@ -138,15 +138,20 @@ impl rosidl_runtime_rs::SequenceAlloc for @(type_name) {
 
 impl rosidl_runtime_rs::Message for @(type_name) {
   type RmwMsg = Self;
-  fn into_rmw_message(msg_cow: std::borrow::Cow<'_, Self>) -> std::borrow::Cow<'_, Self::RmwMsg> { msg_cow }
+  fn into_rmw_message(msg_cow: std::borrow::Cow<'_, Self>) -> std::borrow::Cow<'_, Self::RmwMsg> {
+    rosidl_runtime_rs::prepare_rmw_message(msg_cow)
+  }
   fn from_rmw_message(msg: Self::RmwMsg) -> Self { msg }
 }
 
 impl rosidl_runtime_rs::RmwMessage for @(type_name) where Self: Sized {
 @{
 normalizations = []
+misplaced_storage_checks = []
 for member in msg_spec.structure.members:
     normalizations.append(cpu_normalization(member.type, 'self.' + get_rs_name(member.name)))
+    misplaced_storage_checks.append(misplaced_storage_check(member.type, 'self.' + get_rs_name(member.name)))
+misplaced_storage_checks = [check for check in misplaced_storage_checks if check]
 }@
 @[if any(normalizations)]@
   rosidl_runtime_rs::cfg_buffer! {
@@ -155,6 +160,13 @@ for member in msg_spec.structure.members:
     @(statement)
 @[end for]@
     Ok(self)
+  }
+  }
+@[end if]@
+@[if misplaced_storage_checks]@
+  rosidl_runtime_rs::cfg_buffer! {
+  fn has_misplaced_opaque_storage(&self) -> bool {
+    @('\n      || '.join(misplaced_storage_checks))
   }
   }
 @[end if]@

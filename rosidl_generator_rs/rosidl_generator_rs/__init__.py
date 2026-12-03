@@ -225,6 +225,7 @@ def generate_rs(generator_arguments_file, typesupport_impls):
         'get_public_rs_type': get_public_rs_type,
         'public_conversion': public_conversion,
         'cpu_normalization': cpu_normalization if buffer_enabled else lambda *_: '',
+        'misplaced_storage_check': misplaced_storage_check if buffer_enabled else lambda *_: '',
         'pre_field_serde': pre_field_serde,
         'get_rs_name': get_rs_name,
         'make_get_rs_type': make_get_rs_type,
@@ -589,4 +590,18 @@ def cpu_normalization(type_, expression):
     if isinstance(type_, (Array, AbstractSequence)) and isinstance(type_.value_type, NamespacedType):
         return (f'for element in {expression}.iter_mut() {{ '
                 '*element = rosidl_runtime_rs::RmwMessage::try_into_cpu(std::mem::take(element))?; }')
+    return ''
+
+
+def misplaced_storage_check(type_, expression):
+    """Return an expression that is true if the member holds opaque storage it must not hold."""
+    if isinstance(type_, NamespacedType):
+        return f'rosidl_runtime_rs::RmwMessage::has_misplaced_opaque_storage(&{expression})'
+    if isinstance(type_, AbstractSequence) and isinstance(type_.value_type, BasicType):
+        # Every u8 sequence is a Sequence<u8> in Rust, but only buffer fields may be opaque.
+        is_u8 = type_.value_type.typename in ('uint8', 'byte', 'octet', 'char')
+        return f'{expression}.is_rosidl_buffer()' if is_u8 and not is_buffer_field(type_) else ''
+    if isinstance(type_, (Array, AbstractSequence)) and isinstance(type_.value_type, NamespacedType):
+        return (f'{expression}.iter().any(|element| '
+                'rosidl_runtime_rs::RmwMessage::has_misplaced_opaque_storage(element))')
     return ''
