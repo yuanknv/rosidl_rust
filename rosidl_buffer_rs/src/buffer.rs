@@ -6,7 +6,7 @@
 use std::fmt;
 
 use crate::PrimitiveSequenceAlloc;
-use rosidl_runtime_rs::{BoundedSequence, Sequence, SequenceExceedsBoundsError};
+use rosidl_runtime_rs::{Sequence, SequenceExceedsBoundsError};
 
 pub use rosidl_runtime_rs::BufferError;
 
@@ -123,65 +123,6 @@ impl<T: PrimitiveSequenceAlloc + PartialOrd> PartialOrd for Buffer<T> {
     }
 }
 
-/// Buffer storage with an IDL sequence bound.
-#[derive(Clone, Debug, Default, PartialEq, PartialOrd)]
-pub struct BoundedBuffer<T: PrimitiveSequenceAlloc, const N: usize>(Buffer<T>);
-impl<T: PrimitiveSequenceAlloc, const N: usize> BoundedBuffer<T, N> {
-    /// Borrows the underlying buffer.
-    pub fn as_buffer(&self) -> &Buffer<T> {
-        &self.0
-    }
-    /// Returns exclusive access to contiguous CPU elements without changing the bound.
-    pub fn as_mut_slice(&mut self) -> Option<&mut [T]> {
-        self.0.as_mut_slice()
-    }
-    /// Transfers ownership of the underlying buffer.
-    pub fn into_buffer(self) -> Buffer<T> {
-        self.0
-    }
-    /// Returns the native sequence without copying storage.
-    pub fn into_sequence(self) -> BoundedSequence<T, N> {
-        BoundedSequence::try_from_unbounded(self.0.into_sequence()).expect("validated buffer bound")
-    }
-}
-impl<T: PrimitiveSequenceAlloc, const N: usize> std::ops::Deref for BoundedBuffer<T, N> {
-    type Target = Buffer<T>;
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-impl<T: PrimitiveSequenceAlloc, const N: usize> TryFrom<Buffer<T>> for BoundedBuffer<T, N> {
-    type Error = SequenceExceedsBoundsError;
-    fn try_from(buffer: Buffer<T>) -> Result<Self, Self::Error> {
-        if buffer.len() > N {
-            return Err(SequenceExceedsBoundsError {
-                len: buffer.len(),
-                upper_bound: N,
-            });
-        }
-        Ok(Self(buffer))
-    }
-}
-impl<T: PrimitiveSequenceAlloc, const N: usize> TryFrom<Vec<T>> for BoundedBuffer<T, N> {
-    type Error = SequenceExceedsBoundsError;
-    fn try_from(values: Vec<T>) -> Result<Self, Self::Error> {
-        if values.len() > N {
-            return Err(SequenceExceedsBoundsError {
-                len: values.len(),
-                upper_bound: N,
-            });
-        }
-        Ok(Self(values.into()))
-    }
-}
-impl<T: PrimitiveSequenceAlloc, const N: usize> From<BoundedSequence<T, N>>
-    for BoundedBuffer<T, N>
-{
-    fn from(sequence: BoundedSequence<T, N>) -> Self {
-        Self(sequence.into_unbounded().into())
-    }
-}
-
 /// A Rust vector with an IDL sequence bound.
 #[derive(Clone, Debug, PartialEq, PartialOrd)]
 pub struct BoundedVec<T, const N: usize>(Vec<T>);
@@ -237,20 +178,6 @@ mod serde_impl {
             Ok(Vec::<T>::deserialize(deserializer)?.into())
         }
     }
-    impl<T: PrimitiveSequenceAlloc + Serialize, const N: usize> Serialize for BoundedBuffer<T, N> {
-        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-            self.0.serialize(serializer)
-        }
-    }
-    impl<'de, T: PrimitiveSequenceAlloc + Deserialize<'de>, const N: usize> Deserialize<'de>
-        for BoundedBuffer<T, N>
-    {
-        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            Vec::<T>::deserialize(deserializer)?
-                .try_into()
-                .map_err(serde::de::Error::custom)
-        }
-    }
     impl<T: Serialize, const N: usize> Serialize for BoundedVec<T, N> {
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
             self.0.serialize(serializer)
@@ -287,11 +214,6 @@ mod tests {
 
     #[test]
     fn bounded_containers_enforce_idl_limits() {
-        let buffer: BoundedBuffer<u8, 2> = vec![7, 9].try_into().unwrap();
-        assert!(BoundedBuffer::<u8, 2>::try_from(vec![1, 2, 3]).is_err());
-        let sequence = buffer.into_sequence();
-        assert_eq!(sequence.as_slice(), &[7, 9]);
-        assert_eq!(BoundedBuffer::from(sequence).len(), 2);
         let mut nested = BoundedVec::<_, 2>::try_from(vec![Buffer::from(vec![1u8])]).unwrap();
         nested[0] = Buffer::from(vec![2]);
         assert_eq!(
@@ -308,7 +230,6 @@ mod tests {
         assert_eq!(serde_json::to_string(&buffer).unwrap(), "[1,2]");
         let restored: Buffer<u8> = serde_json::from_str("[1,2]").unwrap();
         assert_eq!(restored, buffer);
-        assert!(serde_json::from_str::<BoundedBuffer<u8, 1>>("[1,2]").is_err());
         assert!(serde_json::from_str::<BoundedVec<Buffer<u8>, 1>>("[[1],[2]]").is_err());
         let nested: BoundedVec<Buffer<u8>, 1> = serde_json::from_str("[[1,2]]").unwrap();
         assert_eq!(serde_json::to_string(&nested).unwrap(), "[[1,2]]");

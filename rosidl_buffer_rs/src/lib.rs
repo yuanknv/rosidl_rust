@@ -33,7 +33,7 @@ rosidl_runtime_rs::cfg_buffer! {
     };
 
     mod buffer;
-    pub use buffer::{BoundedBuffer, BoundedVec, Buffer};
+    pub use buffer::{BoundedVec, Buffer};
 
     pub use rosidl_runtime_rs::{
         BoundedSequence as BoundedPrimitiveSequence, Sequence as PrimitiveSequence,
