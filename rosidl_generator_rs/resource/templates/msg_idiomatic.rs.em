@@ -110,7 +110,7 @@ impl rosidl_runtime_rs::Message for @(type_name) {
 @#
 @#    == Array ==
 @[    if representation == 'buffer']@
-        @(get_rs_name(member.name)): @(public_conversion(member.type, 'msg.' + get_rs_name(member.name), representation, 'to')),
+        @(get_rs_name(member.name)): @(public_conversion(member.type, 'msg.' + get_rs_name(member.name), 'to')),
 @[    elif isinstance(member.type, Array)]@
 @[        if isinstance(member.type.value_type, UnboundedString) or isinstance(member.type.value_type, UnboundedWString)]@
         @(get_rs_name(member.name)): msg.@(get_rs_name(member.name))
@@ -168,7 +168,7 @@ impl rosidl_runtime_rs::Message for @(type_name) {
 @#
 @#    == Array ==
 @[    if representation == 'buffer']@
-        @(get_rs_name(member.name)): @(public_conversion(member.type, '&msg.' + get_rs_name(member.name), representation, 'to', True)),
+        @(get_rs_name(member.name)): @(public_conversion(member.type, '&msg.' + get_rs_name(member.name), 'to', True)),
 @[    elif isinstance(member.type, Array)]@
 @[        if isinstance(member.type.value_type, UnboundedString) or isinstance(member.type.value_type, UnboundedWString)]@
         @(get_rs_name(member.name)): msg.@(get_rs_name(member.name))
@@ -246,7 +246,7 @@ impl rosidl_runtime_rs::Message for @(type_name) {
 @#
 @#    == Array ==
 @[    if representation == 'buffer']@
-      @(get_rs_name(member.name)): @(public_conversion(member.type, 'msg.' + get_rs_name(member.name), representation, 'from')),
+      @(get_rs_name(member.name)): @(public_conversion(member.type, 'msg.' + get_rs_name(member.name), 'from')),
 @[    elif isinstance(member.type, Array)]@
 @[        if isinstance(member.type.value_type, UnboundedString) or isinstance(member.type.value_type, UnboundedWString)]@
       @(get_rs_name(member.name)): msg.@(get_rs_name(member.name))

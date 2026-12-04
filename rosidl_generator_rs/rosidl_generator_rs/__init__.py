@@ -501,11 +501,10 @@ def make_get_rs_type(idiomatic):
     return lambda _type: get_rs_type(_type, idiomatic, idiomatic)
 
 
-def _message_path(type_, representation):
+def _buffer_message_path(type_):
     namespaces = list(type_.namespaces)
-    prefix = ('super::super' if representation == 'buffer' else 'super') if namespaces[0] == package_name else namespaces[0]
-    suffix = '' if representation == 'cpu' else f'::{representation}'
-    return f'{prefix}::{"::".join(namespaces[1:])}{suffix}::{type_.name}'
+    prefix = 'super::super' if namespaces[0] == package_name else namespaces[0]
+    return f'{prefix}::{"::".join(namespaces[1:])}::buffer::{type_.name}'
 
 
 def is_buffer_field(type_):
@@ -519,26 +518,27 @@ def get_public_rs_type(type_, representation):
     if representation == 'cpu':
         return make_get_rs_type(True)(type_)
     if isinstance(type_, NamespacedType):
-        return _message_path(type_, 'buffer')
+        return _buffer_message_path(type_)
     if isinstance(type_, Array):
         return f'[{get_public_rs_type(type_.value_type, representation)}; {type_.size}]'
     if isinstance(type_, AbstractSequence):
         element = get_public_rs_type(type_.value_type, representation)
         if is_buffer_field(type_):
-            container = 'rosidl_buffer_rs::Buffer'
+            container = 'rosidl_runtime_rs::Buffer'
         else:
-            container = 'rosidl_buffer_rs::BoundedVec' if isinstance(type_, BoundedSequence) else 'Vec'
+            container = 'rosidl_runtime_rs::BoundedVec' if isinstance(type_, BoundedSequence) else 'Vec'
         bound = f', {type_.maximum_size}' if isinstance(type_, BoundedSequence) else ''
         return f'{container}<{element}{bound}>'
     return make_get_rs_type(True)(type_)
 
 
-def public_conversion(type_, expression, representation, direction, borrowed=False):
+def public_conversion(type_, expression, direction, borrowed=False):
+    """Convert a member between the buffer representation and the RMW-native one."""
     value = f'({expression})'
     if isinstance(type_, BasicType):
         return f'*{value}' if borrowed else expression
     if isinstance(type_, NamespacedType):
-        path = _message_path(type_, representation)
+        path = _buffer_message_path(type_)
         if direction == 'from':
             return f'{path}::from_rmw_message({expression})'
         cow = 'Borrowed' if borrowed else 'Owned'
@@ -548,7 +548,7 @@ def public_conversion(type_, expression, representation, direction, borrowed=Fal
     if isinstance(type_, Array):
         if isinstance(type_.value_type, BasicType):
             return f'*{value}' if borrowed else expression
-        element = public_conversion(type_.value_type, 'element', representation, direction, borrowed)
+        element = public_conversion(type_.value_type, 'element', direction, borrowed)
         if borrowed:
             return f'{value}.iter().map(|element| {element}).collect::<Vec<_>>().try_into().expect("array length")'
         return f'{value}.map(|element| {element})'
@@ -556,27 +556,23 @@ def public_conversion(type_, expression, representation, direction, borrowed=Fal
         primitive = isinstance(type_.value_type, BasicType)
         bounded = isinstance(type_, BoundedSequence)
         if primitive:
-            if representation == 'buffer' and is_buffer_field(type_):
+            if is_buffer_field(type_):
                 if direction == 'from':
                     return f'{value}.into()'
                 if borrowed:
                     return f'{value}.as_sequence().clone().into()'
                 return f'{value}.into_sequence().into()'
             if bounded:
-                if representation == 'buffer':
-                    source = (f'{value}.as_slice().to_vec()' if direction == 'from'
-                              else f'(&{value}[..])')
-                    return f'{source}.try_into().expect("bounded sequence length")'
-                return f'{value}.as_slice().try_into().expect("bounded sequence length")'
+                source = (f'{value}.as_slice().to_vec()' if direction == 'from'
+                          else f'(&{value}[..])')
+                return f'{source}.try_into().expect("bounded sequence length")'
             # Primitive sequences use slice copies in both directions, avoiding the
             # per-element read/zero-write of SequenceIterator. See ros2-rust/ros2_rust#628.
             return f'{value}.into()' if direction == 'from' else f'{value}.as_slice().into()'
-        if bounded and representation == 'cpu':
-            return f'{value}.clone()' if borrowed else expression
-        element = public_conversion(type_.value_type, 'element', representation, direction, borrowed)
+        element = public_conversion(type_.value_type, 'element', direction, borrowed)
         iterator = 'iter' if borrowed else 'into_iter'
         result = f'{value}.{iterator}().map(|element| {element})'
-        if bounded and representation == 'buffer' and direction == 'from':
+        if bounded and direction == 'from':
             return f'{result}.collect::<Vec<_>>().try_into().expect("bounded sequence length")'
         return f'{result}.collect()'
     return f'{value}.clone()' if borrowed else expression
